@@ -16,6 +16,7 @@ from spotipy import SpotifyException
 
 from custom_components.spotcast.media_player.exceptions import (
     MissingActiveDeviceError,
+    AccountMismatchError,
 )
 from custom_components.spotcast.spotify import SpotifyAccount
 from custom_components.spotcast.utils import get_account_entry
@@ -30,6 +31,7 @@ from custom_components.spotcast.media_player.utils import (
 from custom_components.spotcast.services.utils import (
     EXTRAS_SCHEMA,
     entity_from_target_selector,
+    async_play_and_release,
 )
 
 LOGGER = getLogger(__name__)
@@ -128,7 +130,7 @@ async def async_play_media(hass: HomeAssistant, call: ServiceCall):
         media_player = await async_media_player_from_id(
             hass=hass, account=account, entity_id=entity_id
         )
-    except MissingActiveDeviceError as exc:
+    except (MissingActiveDeviceError, AccountMismatchError) as exc:
         raise ServiceValidationError(str(exc)) from exc
 
     LOGGER.info(
@@ -138,8 +140,7 @@ async def async_play_media(hass: HomeAssistant, call: ServiceCall):
         account.id,
     )
 
-    await account.async_play_media(media_player.id, uri, **extras)
-    await account.async_apply_extras(media_player.id, extras)
+    await async_play_and_release(account, media_player, extras, uri)
 
 
 async def async_episode_index(
