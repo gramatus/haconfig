@@ -219,11 +219,13 @@
     entity_id: input_datetime.vekking
   - platform: state
     entity_id: input_datetime.wakeup_lightfade_delay
+  - platform: state
+    entity_id: sensor.template_huetrans_vekking_endtime_auto
   condition: []
   action:
   - service: pyscript.set_wakeup_trans
     data: {}
-  mode: single
+  mode: restart
 - id: '1631457413397'
   alias: 'LysFade: Aktivere alarmer neste dag'
   description: ''
