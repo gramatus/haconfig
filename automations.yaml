@@ -2,8 +2,8 @@
   alias: Start diverse etter restart (Nabu Casa, fades, etc.)
   description: ''
   trigger:
-  - platform: homeassistant
-    event: start
+  - platform: event
+    event_type: homeassistant_started
   condition: []
   action:
   - service: cloud.remote_connect
