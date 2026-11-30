@@ -1,0 +1,66 @@
+{
+  // >>> START: agent-harness managed block >>>
+  // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+  "version": 1,
+  // <<< END: agent-harness managed block <<<
+  "hooks": {
+    "preToolUse": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "matcher": "Shell|Write|Task",
+        "command": "bash \".claude/fallback/guard.sh\"",
+        "failClosed": true
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "beforeShellExecution": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "bash \".claude/fallback/guard.sh\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "sessionStart": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "node \".claude/hooks/dist/run.mjs\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "beforeSubmitPrompt": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "node \".claude/hooks/dist/run.mjs\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "stop": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "node \".claude/hooks/dist/run.mjs\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "subagentStop": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "node \".claude/hooks/dist/run.mjs\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ],
+    "sessionEnd": [
+      // >>> START: agent-harness managed block >>>
+      // Rewritten on every run from scripts/managed/hook-registrations.mts in the harness. Outside the markers is yours.
+      {
+        "command": "node \".claude/hooks/dist/run.mjs\""
+      }
+      // <<< END: agent-harness managed block <<<
+    ]
+  }
+}

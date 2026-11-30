@@ -1,3 +1,18 @@
+# >>> agent-harness managed >>>
+# Shared content checked out into this repo — the agent harness and the guidance
+# repositories it fetches. Cloned and kept current by the devcontainer's postStart;
+# never committed here.
+# Managed by <harness>/scripts/link-harness.mjs — edit there, not below.
+/.agent-harness/
+/.alz-ai/
+/.vale/*
+!/.vale/config/
+/.vale/config/*
+!/.vale/config/vocabularies/
+/.vale/config/vocabularies/*
+!/.vale/config/vocabularies/Repo/
+# <<< agent-harness managed <<<
+
 # HA-files that I don't want to sync
 home-assistant_v2.db*
 secrets.yaml

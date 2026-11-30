@@ -1,0 +1,20 @@
+# >>> agent-harness managed >>>
+# Managed by <harness>/scripts/link-harness.mjs — edit there, not below.
+# Mirrors the link set: shared content is formatted in the harness workspace,
+# where its own per-directory .prettierrc.yml applies, never from a consumer.
+/.agent-harness/
+/.alz-ai/
+
+# Every linked path, because prettier follows symlinks but resolves config from
+# the path given — the harness's own .prettierrc.yml is bypassed through a link.
+.claude/agents
+.claude/guides
+.claude/hooks
+.claude/rules
+.claude/skills
+.cursor/skills
+.cursor/rules
+
+# Agent-generated output.
+.agent-context
+# <<< agent-harness managed <<<
