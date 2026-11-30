@@ -1,5 +1,5 @@
 import logging
-import async_timeout
+import asyncio
 from homeassistant.helpers import aiohttp_client,entity_registry
 import attr
 import aiohttp
@@ -240,10 +240,19 @@ fields:
                 mode: box
                 step: 100
 """
+    import aiohue
+
     friendly_name=None
     if(group_id != None):
         friendly_name=state.getattr(group_id)["friendly_name"]
-    async with get_bridge() as bridge:
+
+    try:
+        bridge = await get_bridge()
+    except (aiohue.AiohueException, aiohttp.ClientError, TimeoutError) as err:
+        log.error(f"Hue bridge unreachable, scene {scene_id} (group {group_id}) not triggered: {type(err).__name__}: {err}")
+        return
+
+    try:
         group = None
         match_count = 0
         if(group_id != None):
@@ -260,12 +269,16 @@ fields:
             if scn.id == scene_id:
                 scene = scn
         if(scene == None):
-            _LOGGER.warning("No scene found with ID: %s",scene_id);
-            return;
+            log.warning(f"No scene found with ID: {scene_id}")
+            return
         transition = int(round(((transitionhours*60*60)+(transitionmins*60)+(transitionsecs)+(transitionms/1000))*10,0))
         if not no_logging:
             _LOGGER.debug("Triggering scene. Group: " + group.name + ", Scene: " + scene.name + ", Transition time: " + str(datetime.timedelta(seconds=round(transition/10,1))) + " (submitted as: " + str(transition) + ")")
-        group.set_action(scene=scene.id,transitiontime=transition)
+        await group.set_action(scene=scene.id,transitiontime=transition)
+    except (aiohue.AiohueException, aiohttp.ClientError, TimeoutError) as err:
+        log.error(f"Hue bridge rejected scene {scene_id} (group {group_id}): {type(err).__name__}: {err}")
+    finally:
+        await bridge.close()
 
 @service
 def toggle_room(room_entity):
@@ -315,26 +328,16 @@ fields:
                 state.set(scene_entity,value = "on")
 
 async def get_bridge():
+    """Returns an initialized Hue v1 bridge, which the caller must close."""
     import aiohue
     bridge = aiohue.HueBridgeV1(
         pyscript.config["hue_ip"],
         app_key=pyscript.config["hue_user"],
     )
-    """Create a bridge object and verify authentication."""
-    # Initialize bridge (and validate our username)
     try:
-        with async_timeout.timeout(10):
+        async with asyncio.timeout(10):
             await bridge.initialize()
-    except (aiohue.LinkButtonNotPressed, aiohue.Unauthorized) as err:
-        raise AuthenticationRequired from err
-    except (
-        asyncio.TimeoutError,
-        client_exceptions.ClientOSError,
-        client_exceptions.ServerDisconnectedError,
-        client_exceptions.ContentTypeError,
-    ) as err:
-        raise CannotConnect from err
-    except aiohue.AiohueException as err:
-        LOGGER.exception("Unknown Hue linking error occurred")
-        raise AuthenticationRequired from err
+    except Exception:
+        await bridge.close()
+        raise
     return bridge
