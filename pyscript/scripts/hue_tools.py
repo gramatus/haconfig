@@ -77,6 +77,34 @@ state.persist("pyscript." + entity_prefix_thermo + "stue", "off", {
     ]
 })
 
+HUE_SCENE_ENTITIES = {
+    "huescenes.vanliglys": {"friendly_name": "Vanlig lys", "scene_name": "1. Vanlig lys", "icon": "hass:lightbulb"},
+    "huescenes.dagslys": {"friendly_name": "Dagslys", "scene_name": "2. Dagslys", "icon": "hass:lightbulb"},
+    "huescenes.koselys": {"friendly_name": "Kveldslys", "scene_name": "3. Koselys", "icon": "hass:lightbulb"},
+    "huescenes.snartkveld": {"friendly_name": "Snart kveld", "scene_name": "4. Snart kveld", "icon": "hass:lightbulb"},
+    "huescenes.arktisknordlys": {"friendly_name": "Arktisk nordlys", "scene_name": "Arktisk nordlys", "icon": "hass:lightbulb"},
+}
+
+ROOM_TOGGLE_ENTITIES = {
+    "roomtoggles.badet": {"friendly_name": "Bad", "rooms": ["light.bad"], "icon": "mdi:home-lightbulb", "is_on": False},
+    "roomtoggles.stua": {"friendly_name": "Stue", "rooms": ["light.stue"], "icon": "mdi:home-lightbulb", "is_on": False},
+    "roomtoggles.kjokken": {"friendly_name": "Kjøkken", "rooms": ["light.kjokken"], "icon": "mdi:home-lightbulb", "is_on": False},
+    "roomtoggles.kontor_gang": {"friendly_name": "Gang og kontor", "rooms": ["light.kontor", "light.gang_nede"], "icon": "mdi:home-lightbulb", "is_on": False},
+}
+
+@time_trigger("startup")
+def create_scene_and_room_entities():
+    """Creates the huescenes and roomtoggles entities used by toggle_room and turn_on_scene_for_active_rooms, keeping any current on/off state."""
+    for entities in [HUE_SCENE_ENTITIES, ROOM_TOGGLE_ENTITIES]:
+        for entity_id in entities:
+            attributes = dict(entities[entity_id])
+            value = "off"
+            if state.exist(entity_id):
+                value = state.get(entity_id)
+            if "is_on" in attributes:
+                attributes["is_on"] = value == "on"
+            state.set(entity_id, value, new_attributes=attributes)
+
 @service
 def hue_event_trigger(trigger): # , event, hue_event, entity_id, switch_event_type, switch_id, switch_event_button_id
     """yaml
