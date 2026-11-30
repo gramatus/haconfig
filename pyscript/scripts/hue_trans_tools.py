@@ -360,9 +360,11 @@ fields:
                     continue
             delay = delay + delay_between_triggers
             scene_name = get_scene_name(current_trans, room, scenes["previous"]["name"], scenes["previous"]["index"])
-            scene_activated = trigger_for_room_if_active(room, scenes["previous"], scene_name, scenes["current"]["id"], delay, ignore_currentscene=ignore_currentscene)
+            # Pass force_run so a late-starting wakeup fade still turns lights on
+            # for rooms that are off, instead of only restoring already-on lights.
+            scene_activated = trigger_for_room_if_active(room, scenes["previous"], scene_name, scenes["current"]["id"], delay, force_run, ignore_currentscene=ignore_currentscene)
             if "IKEA" in current_trans:
-                pyscript.trigger_for_room_if_active_ikea(dataset=current_trans["IKEA"], room=room, override_time=prefade_duration, index=scenes["previous"]["index"])
+                pyscript.trigger_for_room_if_active_ikea(dataset=current_trans["IKEA"], room=room, force_run=force_run, override_time=prefade_duration, index=scenes["previous"]["index"])
             if scene_activated:
                 anything_activated = True
             await asyncio.sleep(delay_between_triggers)
