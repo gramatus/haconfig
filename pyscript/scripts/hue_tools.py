@@ -6,8 +6,43 @@ import aiohttp
 import datetime
 import re
 import json
+import ssl
 
 _LOGGER = logging.getLogger(__name__)
+
+# Hue bridge root CAs, from openHAB's huebridge_cacert.pem: "root-bridge" (Philips Hue) and "Hue Root CA 01" (Signify).
+HUE_ROOT_CAS = """
+-----BEGIN CERTIFICATE-----
+MIICMjCCAdigAwIBAgIUO7FSLbaxikuXAljzVaurLXWmFw4wCgYIKoZIzj0EAwIw
+OTELMAkGA1UEBhMCTkwxFDASBgNVBAoMC1BoaWxpcHMgSHVlMRQwEgYDVQQDDAty
+b290LWJyaWRnZTAiGA8yMDE3MDEwMTAwMDAwMFoYDzIwMzgwMTE5MDMxNDA3WjA5
+MQswCQYDVQQGEwJOTDEUMBIGA1UECgwLUGhpbGlwcyBIdWUxFDASBgNVBAMMC3Jv
+b3QtYnJpZGdlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjNw2tx2AplOf9x86
+aTdvEcL1FU65QDxziKvBpW9XXSIcibAeQiKxegpq8Exbr9v6LBnYbna2VcaK0G22
+jOKkTqOBuTCBtjAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBhjAdBgNV
+HQ4EFgQUZ2ONTFrDT6o8ItRnKfqWKnHFGmQwdAYDVR0jBG0wa4AUZ2ONTFrDT6o8
+ItRnKfqWKnHFGmShPaQ7MDkxCzAJBgNVBAYTAk5MMRQwEgYDVQQKDAtQaGlsaXBz
+IEh1ZTEUMBIGA1UEAwwLcm9vdC1icmlkZ2WCFDuxUi22sYpLlwJY81Wrqy11phcO
+MAoGCCqGSM49BAMCA0gAMEUCIEBYYEOsa07TH7E5MJnGw557lVkORgit2Rm1h3B2
+sFgDAiEA1Fj/C3AN5psFMjo0//mrQebo0eKd3aWRx+pQY08mk48=
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBzDCCAXOgAwIBAgICEAAwCgYIKoZIzj0EAwIwPDELMAkGA1UEBhMCTkwxFDAS
+BgNVBAoMC1NpZ25pZnkgSHVlMRcwFQYDVQQDDA5IdWUgUm9vdCBDQSAwMTAgFw0y
+NTAyMjUwMDAwMDBaGA8yMDUwMTIzMTIzNTk1OVowPDELMAkGA1UEBhMCTkwxFDAS
+BgNVBAoMC1NpZ25pZnkgSHVlMRcwFQYDVQQDDA5IdWUgUm9vdCBDQSAwMTBZMBMG
+ByqGSM49AgEGCCqGSM49AwEHA0IABFfOO0jfSAUXGQ9kjEDzyBrcMQ3ItyA5krE+
+cyvb1Y3xFti7KlAad8UOnAx0FBLn7HZrlmIwm1QnX0fK3LPM13mjYzBhMB0GA1Ud
+DgQWBBTF1pSpsCASX/z0VHLigxU2CAaqoTAfBgNVHSMEGDAWgBTF1pSpsCASX/z0
+VHLigxU2CAaqoTAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjAKBggq
+hkjOPQQDAgNHADBEAiAk7duT+IHbOGO4UUuGLAEpyYejGZK9Z7V9oSfnvuQ5BQIg
+IYSgwwxHXm73/JgcU9lAM6c8Bmu3UE3kBIUwBs1qXFw=
+-----END CERTIFICATE-----
+"""
+
+HUE_TIMEOUT = aiohttp.ClientTimeout(total=10)
+
+_hue_ssl_context = None
 
 entity_prefix_thermo = "thermostat_"
 
@@ -240,45 +275,42 @@ fields:
                 mode: box
                 step: 100
 """
-    import aiohue
-
     friendly_name=None
     if(group_id != None):
         friendly_name=state.getattr(group_id)["friendly_name"]
+    transition = int(round(((transitionhours*60*60)+(transitionmins*60)+(transitionsecs)+(transitionms/1000))*10,0))
 
     try:
-        bridge = await get_bridge()
-    except (aiohue.AiohueException, aiohttp.ClientError, TimeoutError) as err:
+        async with aiohttp.ClientSession(timeout=HUE_TIMEOUT) as session:
+            scene = await hue_request(session, "GET", "scenes/" + scene_id)
+            error = hue_error(scene)
+            if error:
+                log.warning(f"No scene found with ID {scene_id}: {error}")
+                return
+
+            hue_group_id = "0"
+            hue_group_name = "all lights"
+            if(friendly_name != None):
+                groups = await hue_request(session, "GET", "groups")
+                error = hue_error(groups)
+                if error:
+                    log.error(f"Hue bridge refused group list, scene {scene_id} (group {group_id}) not triggered: {error}")
+                    return
+                matches = [gid for gid in groups if groups[gid].get("name") == friendly_name]
+                if len(matches) > 1:
+                    _LOGGER.warning("Found multiple matches with name: " + friendly_name + ", check bridge for e.g. zones with duplicate names")
+                if matches:
+                    hue_group_id = matches[-1]
+                    hue_group_name = friendly_name
+
+            if not no_logging:
+                _LOGGER.debug("Triggering scene. Group: " + hue_group_name + ", Scene: " + str(scene.get("name")) + ", Transition time: " + str(datetime.timedelta(seconds=round(transition/10,1))) + " (submitted as: " + str(transition) + ")")
+            result = await hue_request(session, "PUT", "groups/" + hue_group_id + "/action", {"scene": scene_id, "transitiontime": transition})
+            error = hue_error(result)
+            if error:
+                log.error(f"Hue bridge rejected scene {scene_id} (group {group_id}): {error}")
+    except (aiohttp.ClientError, TimeoutError) as err:
         log.error(f"Hue bridge unreachable, scene {scene_id} (group {group_id}) not triggered: {type(err).__name__}: {err}")
-        return
-
-    try:
-        group = None
-        match_count = 0
-        if(group_id != None):
-            for grp in bridge.groups.values():
-                if grp.name == friendly_name:
-                    match_count = match_count + 1
-                    group = grp
-        if group is None:
-            group = bridge.groups.get_all_lights_group()
-        if match_count > 1:
-            _LOGGER.warning("Found multiple matches with name: " + friendly_name + ", check bridge for e.g. zones with duplicate names")
-        scene = None
-        for scn in bridge.scenes.values():
-            if scn.id == scene_id:
-                scene = scn
-        if(scene == None):
-            log.warning(f"No scene found with ID: {scene_id}")
-            return
-        transition = int(round(((transitionhours*60*60)+(transitionmins*60)+(transitionsecs)+(transitionms/1000))*10,0))
-        if not no_logging:
-            _LOGGER.debug("Triggering scene. Group: " + group.name + ", Scene: " + scene.name + ", Transition time: " + str(datetime.timedelta(seconds=round(transition/10,1))) + " (submitted as: " + str(transition) + ")")
-        await group.set_action(scene=scene.id,transitiontime=transition)
-    except (aiohue.AiohueException, aiohttp.ClientError, TimeoutError) as err:
-        log.error(f"Hue bridge rejected scene {scene_id} (group {group_id}): {type(err).__name__}: {err}")
-    finally:
-        await bridge.close()
 
 @service
 def toggle_room(room_entity):
@@ -327,17 +359,27 @@ fields:
                     state.set(entity, value = "off")
                 state.set(scene_entity,value = "on")
 
-async def get_bridge():
-    """Returns an initialized Hue v1 bridge, which the caller must close."""
-    import aiohue
-    bridge = aiohue.HueBridgeV1(
-        pyscript.config["hue_ip"],
-        app_key=pyscript.config["hue_user"],
-    )
-    try:
-        async with asyncio.timeout(10):
-            await bridge.initialize()
-    except Exception:
-        await bridge.close()
-        raise
-    return bridge
+async def hue_ssl_context():
+    """Returns an SSL context trusting only the Hue root CAs, built off the event loop on first use."""
+    global _hue_ssl_context
+    if _hue_ssl_context is None:
+        _hue_ssl_context = task.executor(ssl.create_default_context, cadata=HUE_ROOT_CAS)
+    return _hue_ssl_context
+
+async def hue_request(session, method, path, payload=None):
+    """Calls the Hue v1 REST API over HTTPS; returns the parsed JSON, or a Hue-style error list on a non-200 status."""
+    url = "https://" + pyscript.config["hue_ip"] + "/api/" + pyscript.config["hue_user"] + "/" + path
+    ssl_context = await hue_ssl_context()
+    # The bridge certificate is issued to the bridge id, not the IP, so the TLS hostname check uses the id.
+    async with session.request(method, url, json=payload, ssl=ssl_context, server_hostname=pyscript.config["hue_bridge_id"]) as response:
+        if response.status != 200:
+            return [{"error": {"description": f"HTTP {response.status}"}}]
+        return await response.json()
+
+def hue_error(data):
+    """Returns the first error description in a Hue v1 response, or None."""
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict) and "error" in item:
+                return item["error"].get("description", "unknown error")
+    return None
