@@ -230,20 +230,6 @@ fields:
     state.set(thermostat, target_state)
 
 @service
-def start_wakeup_light():
-    """yaml
-name: Start wakeup light
-description: Start the wakeup light routine
-"""
-    log.warning("This method is no longer used, returning")
-    return
-    url = 'http://'+pyscript.config["hue_ip"]+'/api/'+pyscript.config["hue_user"]+'/sensors/143/state'
-    body = '{"status": 1}'
-    async with aiohttp.ClientSession() as session:
-        async with session.put(url,data=body) as response:
-            log.debug("Response from Hue: Status "+str(response.status)+", reply: "+response.text())
-
-@service
 async def turn_on_scene_by_id(scene_id, group_id=None, transitionhours=0, transitionmins=0, transitionsecs=0, transitionms=400, no_logging=False):
     """yaml
 name: Turn on scene by ID
