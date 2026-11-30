@@ -363,7 +363,7 @@ fields:
         state.setattr(room_entity+".is_on", True)
 
 @service
-def turn_on_scene_for_active_rooms(scene_entity):
+async def turn_on_scene_for_active_rooms(scene_entity):
     """yaml
 name: Turn on scene for active rooms
 description: Turn on a Hue scene based on the scene name for active rooms (as defined in my input_booleans)
@@ -376,16 +376,45 @@ fields:
             entity:
                 domain: huescenes
 """
+    scene_name = state.getattr(scene_entity)["scene_name"]
+    group_names = []
     for entity_id in state.names(domain="roomtoggles"):
-        room_state = state.get(entity_id)
-        if(room_state == "on"):
+        if(state.get(entity_id) == "on"):
             for group in state.getattr(entity_id)["rooms"]:
-                group_name = state.getattr(group)["friendly_name"]
-                scene_name = state.getattr(scene_entity)["scene_name"]
-                hue.hue_activate_scene(group_name=group_name,scene_name=scene_name)
+                group_names.append(state.getattr(group)["friendly_name"])
+    if not group_names:
+        return
+
+    try:
+        async with aiohttp.ClientSession(timeout=HUE_TIMEOUT) as session:
+            groups = await hue_request(session, "GET", "groups")
+            scenes = await hue_request(session, "GET", "scenes")
+            error = hue_error(groups) or hue_error(scenes)
+            if error:
+                log.error(f"Hue bridge refused group or scene list, scene \"{scene_name}\" not triggered: {error}")
+                return
+            for group_name in group_names:
+                group_ids = [gid for gid in groups if groups[gid].get("name") == group_name]
+                if not group_ids:
+                    log.warning(f"No Hue group named \"{group_name}\", scene \"{scene_name}\" not triggered there")
+                    continue
+                gid = group_ids[-1]
+                group_lights = sorted(groups[gid].get("lights", []))
+                # Scene names repeat across rooms, so match the scene to this group by group id or by its exact set of lights.
+                scene_ids = [sid for sid in scenes if scenes[sid].get("name") == scene_name and (scenes[sid].get("group") == gid or sorted(scenes[sid].get("lights", [])) == group_lights)]
+                if not scene_ids:
+                    log.warning(f"No scene named \"{scene_name}\" for Hue group \"{group_name}\"")
+                    continue
+                result = await hue_request(session, "PUT", "groups/" + gid + "/action", {"scene": scene_ids[0]})
+                error = hue_error(result)
+                if error:
+                    log.error(f"Hue bridge rejected scene \"{scene_name}\" (group \"{group_name}\"): {error}")
+                    continue
                 for entity in state.names(domain="huescenes"):
                     state.set(entity, value = "off")
                 state.set(scene_entity,value = "on")
+    except (aiohttp.ClientError, TimeoutError) as err:
+        log.error(f"Hue bridge unreachable, scene \"{scene_name}\" not triggered: {type(err).__name__}: {err}")
 
 async def hue_ssl_context():
     """Returns an SSL context trusting only the Hue root CAs, built off the event loop on first use."""
